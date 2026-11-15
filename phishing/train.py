@@ -25,7 +25,9 @@ from sklearn.metrics import (
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
+from .common import noisy_or
 from .preprocess import load_dataset
+from .scorer import LOW_CUTOFF, ML_WEIGHT, rule_findings
 
 ROOT = Path(__file__).resolve().parent.parent
 C_VALUES = [0.1, 0.5, 1.0, 2.0, 5.0, 10.0]
@@ -76,6 +78,21 @@ def evaluate(model, test):
         "roc_auc": roc_auc_score(y_true, y_prob),
         "confusion_matrix": confusion_matrix(y_true, y_pred).tolist(),
         "report": classification_report(y_true, y_pred, target_names=["Legitimate", "Phishing"], output_dict=True),
+    }
+
+
+def evaluate_app_level(model, test):
+    y_true = test["label"]
+    ml = model.predict_proba(test["clean"])[:, list(model.classes_).index(1)]
+    rules = [rule_findings(text)[2] for text in test["text"]]
+    score = np.array([noisy_or([ML_WEIGHT * p, r]) for p, r in zip(ml, rules)])
+    y_pred = (score >= LOW_CUTOFF).astype(int)
+    return {
+        "accuracy": accuracy_score(y_true, y_pred),
+        "precision": precision_score(y_true, y_pred),
+        "recall": recall_score(y_true, y_pred),
+        "f1": f1_score(y_true, y_pred),
+        "confusion_matrix": confusion_matrix(y_true, y_pred).tolist(),
     }
 
 
@@ -147,6 +164,9 @@ def main():
     print(f"Fit check: train accuracy={train_acc:.4f} test accuracy={metrics['accuracy']:.4f} "
           f"gap={train_acc - metrics['accuracy']:.4f}")
     print(f"Prediction speed: {ms_per_email:.3f} ms per email")
+    app_level = evaluate_app_level(model, test)
+    print(f"As used in the app (model + rules, Medium or High counts as phishing): accuracy={app_level['accuracy']:.4f} "
+          f"precision={app_level['precision']:.4f} recall={app_level['recall']:.4f}")
 
     joblib.dump(model, models_dir / "phishing_model.joblib")
     save_confusion_matrix(metrics["confusion_matrix"], reports_dir / "confusion_matrix.png")
@@ -159,6 +179,7 @@ def main():
         "best_c": best_c,
         "validation_f1": {str(k): round(v, 4) for k, v in val_scores.items()},
         "train_accuracy": train_acc,
+        "app_level": app_level,
         "ms_per_email": round(ms_per_email, 4),
         "test": metrics,
         "top_features": top_features(model),

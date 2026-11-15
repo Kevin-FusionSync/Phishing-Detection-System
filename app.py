@@ -87,6 +87,9 @@ def analyze_page():
                    "Run `python -m phishing.train --data data/<dataset>.csv` first.")
 
     mode = st.radio("What do you want to check?", ["Email", "URL"], horizontal=True)
+    if mode == "URL" and not detector.has_url_model:
+        st.info("No URL model found in models/. Links are checked with rules only. "
+                "Run `python -m phishing.train_url --data data/PhiUSIIL_Phishing_URL_Dataset.csv` to add it.")
 
     with st.form("analyze"):
         if mode == "Email":
@@ -165,8 +168,7 @@ def awareness_page():
         st.metric("Your score", f"{score} / {len(QUIZ)}")
 
 
-def performance_page():
-    st.title("📊 Model Performance")
+def email_model_tab():
     metrics_file = REPORTS / "metrics.json"
     if not metrics_file.exists():
         st.info("No evaluation results yet. Train the model to generate reports/metrics.json.")
@@ -184,6 +186,12 @@ def performance_page():
     for col, key, label in zip(cols, ["accuracy", "precision", "recall", "f1", "roc_auc"],
                                ["Accuracy", "Precision", "Recall", "F1-score", "ROC AUC"]):
         col.metric(label, f"{test[key]:.3f}")
+
+    if "app_level" in data:
+        app = data["app_level"]
+        st.caption(f"The numbers above are for the text classifier alone at probability 0.5. As used in the app "
+                   f"(classifier plus rule checks, Medium or High counts as phishing): accuracy {app['accuracy']:.3f}, "
+                   f"precision {app['precision']:.3f}, recall {app['recall']:.3f}.")
 
     left, right = st.columns(2)
     with left:
@@ -208,14 +216,79 @@ def performance_page():
     t2.write("**Legitimate**")
     t2.dataframe(pd.DataFrame(data["top_features"]["legitimate"], columns=["term", "weight"]), hide_index=True)
 
-    simulated = REPORTS / "simulated_results.csv"
-    if simulated.exists():
-        st.subheader("Simulated test cases")
-        sim = pd.read_csv(simulated)
-        correct = (sim["expected"] == sim["predicted"]).mean()
-        st.metric("Correctly classified", f"{correct:.0%}")
-        st.dataframe(sim, width="stretch", hide_index=True)
 
+def url_model_tab():
+    metrics_file = REPORTS / "url_metrics.json"
+    if not metrics_file.exists():
+        st.info("No URL model results yet. Run `python -m phishing.train_url --data data/PhiUSIIL_Phishing_URL_Dataset.csv`.")
+        return
+
+    data = json.loads(metrics_file.read_text(encoding="utf-8"))
+    test = data["test_domains"]
+    st.caption(f"Dataset: {data['dataset']}, {data['urls']:,} URLs from {data['domains']:,} domains "
+               f"({data['class_counts']['phishing']:,} phishing / {data['class_counts']['legitimate']:,} legitimate)")
+    st.caption(f"Split by domain: train {data['split']['train']:,} · validation {data['split']['validation']:,} · "
+               f"test {data['split']['test']:,} · best C = {data['best_c']} · {data['known_domains']:,} known legitimate domains")
+
+    st.subheader("Domain model on unseen domains")
+    cols = st.columns(5)
+    for col, key, label in zip(cols, ["accuracy", "precision", "recall", "f1", "roc_auc"],
+                               ["Accuracy", "Precision", "Recall", "F1-score", "ROC AUC"]):
+        col.metric(label, f"{test[key]:.3f}")
+    st.caption(f"Fit check: train accuracy {data['train_accuracy']:.3f}, test accuracy {test['accuracy']:.3f}. "
+               f"Speed: {data['ms_per_url']:.2f} ms per URL.")
+
+    st.subheader("Full URL check on held-out URLs")
+    names = {"rules_only": "Rules only", "ml_only": "URL model only (probability 0.5 or more)",
+             "combined": f"Rules + {data['end_to_end_weight']} x URL model (as used in the app)"}
+    table = pd.DataFrame([{"Method": names[k], **{m.title(): round(v[m], 3) for m in ["accuracy", "precision", "recall", "f1"]}}
+                          for k, v in data["end_to_end"].items()])
+    st.dataframe(table, width="stretch", hide_index=True)
+    st.caption(f"{data['end_to_end_urls']:,} URLs whose domains were not used for training, at most "
+               f"{data['end_to_end_per_domain']} per domain. For rules and the combined score, a URL counts as "
+               "flagged when its risk level is Medium or High.")
+
+
+def cross_source_tab():
+    results_file = REPORTS / "cross_source.json"
+    if not results_file.exists():
+        st.info("No results yet. Run `python -m phishing.cross_source` with the individual source CSV files in data/.")
+        return
+
+    data = json.loads(results_file.read_text(encoding="utf-8"))
+    st.write("The email model is trained on all sources except one and tested on the source it has never seen. "
+             "This is a stricter test than the random split, because the model cannot rely on patterns that only "
+             "exist inside one collection.")
+    rows = pd.DataFrame(data["results"])
+    st.bar_chart(rows.set_index("source")["accuracy"])
+    view = rows.rename(columns={"source": "Held-out source", "emails": "Emails", "phishing": "Phishing",
+                                "legitimate": "Legitimate", "accuracy": "Accuracy",
+                                "phishing_caught": "Phishing caught", "legitimate_passed": "Legitimate passed"})
+    st.dataframe(view.round(3), width="stretch", hide_index=True)
+
+
+def simulated_tab():
+    simulated = REPORTS / "simulated_results.csv"
+    if not simulated.exists():
+        st.info("No results yet. Run `python -m phishing.evaluate_samples`.")
+        return
+    sim = pd.read_csv(simulated)
+    correct = (sim["expected"] == sim["predicted"]).mean()
+    st.metric("Correctly classified", f"{correct:.0%}")
+    st.dataframe(sim, width="stretch", hide_index=True)
+
+
+def performance_page():
+    st.title("📊 Model Performance")
+    tabs = st.tabs(["Email model", "URL model", "Unseen sources", "Simulated emails"])
+    with tabs[0]:
+        email_model_tab()
+    with tabs[1]:
+        url_model_tab()
+    with tabs[2]:
+        cross_source_tab()
+    with tabs[3]:
+        simulated_tab()
     st.caption(f"Risk levels: Low < {LOW_CUTOFF:.0%} ≤ Medium < {HIGH_CUTOFF:.0%} ≤ High")
 
 

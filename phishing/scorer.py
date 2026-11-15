@@ -9,13 +9,26 @@ from .awareness import recommended_actions, tips_for
 from .common import noisy_or
 from .indicators import extract_indicators
 from .preprocess import clean_text
+from .url_model import first_url
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = ROOT / "models" / "phishing_model.joblib"
+URL_MODEL_PATH = ROOT / "models" / "url_model.joblib"
 
 ML_WEIGHT = 0.9
+URL_ML_WEIGHT = 0.5
 LOW_CUTOFF = 0.35
 HIGH_CUTOFF = 0.65
+
+
+def rule_findings(body, sender="", url=""):
+    findings, url_reports = extract_indicators(body, sender=sender, url=url)
+    strongest = {}
+    for f in findings:
+        if f.name not in strongest or f.weight > strongest[f.name].weight:
+            strongest[f.name] = f
+    unique = sorted(strongest.values(), key=lambda f: f.weight, reverse=True)
+    return unique, url_reports, noisy_or(f.weight for f in unique)
 
 
 def risk_level(score):
@@ -55,13 +68,20 @@ class AnalysisResult:
 
 
 class PhishingDetector:
-    def __init__(self, model_path=MODEL_PATH):
+    def __init__(self, model_path=MODEL_PATH, url_model_path=URL_MODEL_PATH):
         self.model_path = Path(model_path)
         self.model = joblib.load(self.model_path) if self.model_path.exists() else None
+        self._feature_names = None
+        self.url_model_path = Path(url_model_path)
+        self.url_model = joblib.load(self.url_model_path) if self.url_model_path.exists() else None
 
     @property
     def has_model(self):
         return self.model is not None
+
+    @property
+    def has_url_model(self):
+        return self.url_model is not None
 
     def _phishing_index(self):
         classes = list(self.model.named_steps["clf"].classes_)
@@ -82,7 +102,9 @@ class PhishingDetector:
             return []
         coef = clf.coef_[0] if self._phishing_index() == 1 else -clf.coef_[0]
         contributions = row.data * coef[row.indices]
-        names = vectorizer.get_feature_names_out()
+        if self._feature_names is None:
+            self._feature_names = vectorizer.get_feature_names_out()
+        names = self._feature_names
         order = np.argsort(contributions)[::-1]
         return [
             (str(names[row.indices[i]]), round(float(contributions[i]), 4))
@@ -92,20 +114,24 @@ class PhishingDetector:
 
     def analyze(self, text="", url="", sender="", subject=""):
         body = "\n".join(part for part in (subject, text) if part and part.strip())
-        findings, url_reports = extract_indicators(body, sender=sender, url=url)
+        url = first_url(url) if url else ""
+        unique, url_reports, rule_score = rule_findings(body, sender=sender, url=url)
 
-        strongest = {}
-        for f in findings:
-            if f.name not in strongest or f.weight > strongest[f.name].weight:
-                strongest[f.name] = f
-        unique = sorted(strongest.values(), key=lambda f: f.weight, reverse=True)
-        rule_score = noisy_or(f.weight for f in unique)
+        url_only = not body and bool(url)
+        url_status = None
+        if body:
+            ml_prob, terms = self.predict_proba(body)
+        elif url_only and self.url_model is not None:
+            ml_prob, url_status = self.url_model.score(url)
+            terms = []
+        else:
+            ml_prob, terms = None, []
 
-        ml_prob, terms = self.predict_proba(body) if body else (None, [])
+        weight = getattr(self.url_model, "weight", URL_ML_WEIGHT) if url_only else ML_WEIGHT
         if ml_prob is None:
             score = rule_score
         else:
-            score = noisy_or([ML_WEIGHT * ml_prob, rule_score])
+            score = noisy_or([weight * ml_prob, rule_score])
 
         level = risk_level(score)
         return AnalysisResult(
@@ -116,14 +142,22 @@ class PhishingDetector:
             indicators=unique,
             urls=url_reports,
             top_terms=terms,
-            explanation=self._explain(level, score, ml_prob, unique, terms, bool(body)),
+            explanation=self._explain(level, score, ml_prob, unique, terms, bool(body), url_status),
             actions=recommended_actions(level),
             tips=tips_for(unique),
         )
 
-    def _explain(self, level, score, ml_prob, findings, terms, has_text):
+    def _explain(self, level, score, ml_prob, findings, terms, has_text, url_status=None):
         lines = [f"Overall risk is {level} ({score:.0%})."]
-        if ml_prob is not None:
+        if url_status == "known":
+            lines.append("The domain is on the list of known legitimate sites, so the URL model treats it as safe. "
+                         "The rule checks still apply.")
+        elif url_status == "shared":
+            lines.append("The link is on a shared platform where anyone can publish pages, such as cloud storage or a "
+                         "site builder, so the domain says nothing about this page. Only the rule checks were used.")
+        elif url_status == "model":
+            lines.append(f"The URL model estimates a {ml_prob:.0%} probability that this domain is used for phishing.")
+        elif ml_prob is not None:
             lines.append(f"The text classifier estimates a {ml_prob:.0%} probability that this content is phishing.")
         elif has_text and self.model is None:
             lines.append("The text classifier is not trained yet, so only rule-based checks were used.")

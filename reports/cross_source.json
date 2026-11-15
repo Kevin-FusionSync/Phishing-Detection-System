@@ -1,0 +1,60 @@
+{
+  "c": 10.0,
+  "max_features": 200000,
+  "results": [
+    {
+      "source": "CEAS_08",
+      "emails": 32740,
+      "phishing": 15640,
+      "legitimate": 17100,
+      "accuracy": 0.9226939523518631,
+      "phishing_caught": 0.9266624040920716,
+      "legitimate_passed": 0.9190643274853801
+    },
+    {
+      "source": "Enron",
+      "emails": 28325,
+      "phishing": 13923,
+      "legitimate": 14402,
+      "accuracy": 0.8638305383936452,
+      "phishing_caught": 0.9053364935717877,
+      "legitimate_passed": 0.8237050409665324
+    },
+    {
+      "source": "Ling",
+      "emails": 2855,
+      "phishing": 458,
+      "legitimate": 2397,
+      "accuracy": 0.9495621716287216,
+      "phishing_caught": 0.9061135371179039,
+      "legitimate_passed": 0.9578639966624948
+    },
+    {
+      "source": "Nazario",
+      "emails": 1526,
+      "phishing": 1526,
+      "legitimate": 0,
+      "accuracy": 0.6179554390563565,
+      "phishing_caught": 0.6179554390563565,
+      "legitimate_passed": null
+    },
+    {
+      "source": "Nigerian_Fraud",
+      "emails": 3234,
+      "phishing": 3234,
+      "legitimate": 0,
+      "accuracy": 0.9944341372912802,
+      "phishing_caught": 0.9944341372912802,
+      "legitimate_passed": null
+    },
+    {
+      "source": "SpamAssasin",
+      "emails": 5756,
+      "phishing": 1681,
+      "legitimate": 4075,
+      "accuracy": 0.9475330090340515,
+      "phishing_caught": 0.9654967281380131,
+      "legitimate_passed": 0.9401226993865031
+    }
+  ]
+}

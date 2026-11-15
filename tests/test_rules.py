@@ -4,6 +4,7 @@ from phishing.common import noisy_or
 from phishing.indicators import extract_indicators, parse_headers
 from phishing.preprocess import clean_text, to_label
 from phishing.scorer import PhishingDetector, risk_level
+from phishing.url_model import UrlModel, first_url, url_domain
 from phishing.url_rules import analyze_url, brand_impersonation, extract_urls, registrable_domain
 
 
@@ -86,15 +87,68 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(risk_level(0.9), "High")
 
     def test_rule_only_url(self):
-        detector = PhishingDetector(model_path="does-not-exist.joblib")
+        detector = PhishingDetector(model_path="does-not-exist.joblib", url_model_path="does-not-exist.joblib")
         result = detector.analyze(url="http://secure-update.chase.account-verify.click/signin/confirm")
         self.assertEqual(result.risk_level, "High")
         self.assertIsNone(result.ml_probability)
 
     def test_benign_message(self):
-        detector = PhishingDetector(model_path="does-not-exist.joblib")
+        detector = PhishingDetector(model_path="does-not-exist.joblib", url_model_path="does-not-exist.joblib")
         result = detector.analyze(text="Hi, are we still on for lunch tomorrow at noon?", sender="Sam <sam@acme.com>")
         self.assertEqual(result.risk_level, "Low")
+
+
+class UrlModelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import Pipeline
+
+        domains = ["shop-example.com", "news-site.org", "my-bakery.com", "city-library.org",
+                   "secure-login-verify.xyz", "account-update-alert.top", "verify-wallet-now.click", "login-secure-check.xyz"]
+        labels = [0, 0, 0, 0, 1, 1, 1, 1]
+        pipeline = Pipeline([
+            ("tfidf", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4))),
+            ("clf", LogisticRegression()),
+        ]).fit(domains, labels)
+        cls.model = UrlModel(pipeline, {"shop-example.com", "free-site-builder.com"}, phishing_hosts={"free-site-builder.com"})
+
+    def test_url_domain(self):
+        self.assertEqual(url_domain("https://login.secure.example.co.uk/a?b=1"), "example.co.uk")
+        self.assertEqual(url_domain("www.github.com/user/repo"), "github.com")
+
+    def test_known_domain_is_safe(self):
+        self.assertEqual(self.model.score("https://shop-example.com/cart"), (0.0, "known"))
+        self.assertEqual(self.model.score("https://www.paypal.com/signin")[0], 0.0)
+
+    def test_shared_platform_is_not_judged(self):
+        self.assertEqual(self.model.score("https://paypal-login.free-site-builder.com/"), (None, "shared"))
+
+    def test_no_score_without_a_real_domain(self):
+        self.assertEqual(self.model.score("javascript:alert(1)"), (None, None))
+        self.assertEqual(self.model.score("http://localhost:8501"), (None, None))
+        self.assertEqual(self.model.score(""), (None, None))
+
+    def test_unusual_urls(self):
+        self.assertEqual(url_domain("http://192.168.10.5/login"), "192.168.10.5")
+        self.assertEqual(url_domain("http://[invalid"), "")
+        self.assertEqual(first_url("check this http://paypa1.com/login please"), "http://paypa1.com/login")
+        self.assertEqual(first_url("http://[2001:db8::1]/admin"), "http://[2001:db8::1]/admin")
+        self.assertIn("Malformed link", names(analyze_url("http://[invalid").findings))
+
+    def test_suspicious_domain_scores_higher(self):
+        bad, _ = self.model.score("http://verify-login-secure.xyz/")
+        good, _ = self.model.score("https://town-bakery.com/")
+        self.assertGreater(bad, good)
+
+    def test_detector_uses_url_model_for_links_only(self):
+        detector = PhishingDetector(model_path="does-not-exist.joblib", url_model_path="does-not-exist.joblib")
+        detector.url_model = self.model
+        result = detector.analyze(url="http://verify-login-secure.xyz/")
+        self.assertIsNotNone(result.ml_probability)
+        email = detector.analyze(text="See you at lunch", url="")
+        self.assertIsNone(email.ml_probability)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
 
-from .scorer import PhishingDetector
+from .scorer import LOW_CUTOFF, PhishingDetector
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 def main():
     parser = argparse.ArgumentParser(description="Run the detector on the simulated phishing/legitimate test cases.")
     parser.add_argument("--samples", default=str(ROOT / "samples" / "simulated_emails.json"))
-    parser.add_argument("--threshold", type=float, default=0.5)
+    parser.add_argument("--threshold", type=float, default=LOW_CUTOFF,
+                        help="Risk score from which a message counts as phishing (Medium or High in the app)")
     parser.add_argument("--out", default=str(ROOT / "reports" / "simulated_results.csv"))
     args = parser.parse_args()
 

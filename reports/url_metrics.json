@@ -1,0 +1,75 @@
+{
+  "dataset": "data/PhiUSIIL_Phishing_URL_Dataset.csv",
+  "urls": 228247,
+  "domains": 168263,
+  "class_counts": {
+    "phishing": 42427,
+    "legitimate": 125836
+  },
+  "split": {
+    "train": 117784,
+    "validation": 25239,
+    "test": 25240
+  },
+  "best_c": 1.0,
+  "validation_auc": {
+    "0.25": 0.8301,
+    "0.5": 0.8348,
+    "1.0": 0.8364,
+    "2.0": 0.8348
+  },
+  "train_accuracy": 0.8508351803556071,
+  "test_domains": {
+    "accuracy": 0.7984548335974644,
+    "precision": 0.5865762711864406,
+    "recall": 0.6797611565053425,
+    "f1": 0.6297401557609724,
+    "roc_auc": 0.838704862885624,
+    "confusion_matrix": [
+      [
+        15827,
+        3049
+      ],
+      [
+        2038,
+        4326
+      ]
+    ]
+  },
+  "known_domains": 115537,
+  "shared_domains": 253,
+  "top_sites": 10000,
+  "end_to_end_urls": 20000,
+  "end_to_end_per_domain": 3,
+  "validation_weight_accuracy": {
+    "0.3": 0.8246,
+    "0.4": 0.8662,
+    "0.5": 0.8791,
+    "0.6": 0.8614,
+    "0.7": 0.8311,
+    "0.8": 0.7879,
+    "0.9": 0.7451
+  },
+  "end_to_end_weight": 0.5,
+  "end_to_end": {
+    "rules_only": {
+      "accuracy": 0.7628,
+      "precision": 0.9927360774818402,
+      "recall": 0.14753508456279238,
+      "f1": 0.2568922305764411
+    },
+    "ml_only": {
+      "accuracy": 0.7973,
+      "precision": 0.6237656352863726,
+      "recall": 0.6818999640158331,
+      "f1": 0.651538593776861
+    },
+    "combined": {
+      "accuracy": 0.88225,
+      "precision": 0.8692644685266313,
+      "recall": 0.6783015473191796,
+      "f1": 0.7620010106114199
+    }
+  },
+  "ms_per_url": 0.2381
+}

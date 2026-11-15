@@ -7,10 +7,12 @@ A web-based prototype that analyses a submitted email or URL, estimates its phis
 - Streamlit web interface for submitting email text (with optional sender/subject) or a single URL
 - Phishing indicator extraction: suspicious URLs, urgency, sender/domain mismatch, Reply-To mismatch, brand impersonation, look-alike domains, link-text mismatch, risky attachments, requests for sensitive information
 - TF-IDF + Logistic Regression text classifier trained on a labelled public dataset
+- Domain-name URL classifier (character n-grams) with a list of known legitimate domains, used when a single URL is checked
 - Combined risk score (ML probability + rule score) with Low / Medium / High levels and a written explanation
 - Recommended actions, awareness tips and a short quiz
 - SQLite history of all analyses with filtering and CSV export
 - Evaluation with accuracy, precision, recall, F1-score, ROC AUC and a confusion matrix, plus a set of simulated test emails
+- Cross-source evaluation: the email model is tested on a source dataset it has never seen
 
 ## Project structure
 
@@ -23,13 +25,16 @@ phishing/
   scorer.py                 ML + rule risk scoring
   awareness.py              tips, actions and quiz content
   storage.py                SQLite history
-  train.py                  model training and evaluation
+  train.py                  email model training and evaluation
+  url_model.py              URL dataset loading and the URL model
+  train_url.py              URL model training and evaluation
+  cross_source.py           leave-one-source-out evaluation of the email model
   evaluate_samples.py       evaluation on simulated emails
 samples/simulated_emails.json
 tests/test_rules.py
 data/                       place the dataset CSV here
 models/                     trained model is saved here
-reports/                    metrics.json, confusion_matrix.png, simulated_results.csv
+reports/                    metrics.json, confusion_matrix.png, url_metrics.json, cross_source.json, simulated_results.csv
 ```
 
 ## Dataset
@@ -39,7 +44,14 @@ https://www.kaggle.com/datasets/naserabdullahalam/phishing-email-dataset
 
 Download `phishing_email.csv` (about 82,000 emails combined from Enron, Ling, CEAS, Nazario, Nigerian Fraud and SpamAssassin, columns `text_combined` and `label`) and put it in `data/`.
 
-The loader also accepts other common formats, for example the Kaggle "Phishing Emails" dataset (`Email Text` / `Email Type`) or any of the individual source files with `subject`, `body` and `label` columns.
+The loader also accepts other common formats, for example the Kaggle "Phishing Emails" dataset (`Email Text` / `Email Type`) or any of the individual source files with `subject`, `body` and `label` columns. Keep the individual source files (`CEAS_08.csv`, `Enron.csv`, `Ling.csv`, `Nazario.csv`, `Nigerian_Fraud.csv`, `SpamAssasin.csv`) in `data/` as well if you want to run the cross-source evaluation.
+
+For the URL model:
+
+- **PhiUSIIL Phishing URL Dataset** (UCI Machine Learning Repository), https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset. Put `PhiUSIIL_Phishing_URL_Dataset.csv` in `data/`. In this dataset label 0 means phishing.
+- Optional: the **Tranco** list of popular sites, https://tranco-list.eu. Save the top-sites CSV as `data/tranco_top_sites.csv`. The top 10,000 sites are treated as known legitimate, except domains that host phishing in the URL dataset.
+
+The URL model only looks at the registered domain name (for example `paypal.com` in `https://www.paypal.com/signin`). In the PhiUSIIL dataset every legitimate URL is a bare homepage, so a model trained on full URLs would learn that any link with a path is phishing. Paths, subdomains and other link details are handled by the rule checks instead.
 
 ## Setup
 
@@ -59,7 +71,7 @@ On macOS the system `python3` may be too old; install a newer one with `brew ins
 Windows:
 
 ```
-python -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 ```
@@ -68,13 +80,15 @@ pip install -r requirements.txt
 
 ```
 python -m phishing.train --data data/phishing_email.csv
+python -m phishing.train_url --data data/PhiUSIIL_Phishing_URL_Dataset.csv --top-sites data/tranco_top_sites.csv
+python -m phishing.cross_source
 python -m phishing.evaluate_samples
 python -m unittest discover -s tests -v
 ```
 
-Use `--sample 20000` with the train command for a faster first run. The full dataset takes about 1–2 minutes.
+Use `--sample 20000` with the train command for a faster first run. The full dataset takes about 1 to 2 minutes. The URL model trains in about 30 seconds and the cross-source evaluation takes about 2 minutes.
 
-Training creates `models/phishing_model.joblib`. Retrain after changing the scikit-learn version, because saved models are not guaranteed to load across versions. Without a trained model the app still runs, using rule-based checks only.
+Training creates `models/phishing_model.joblib` and `models/url_model.joblib`. Retrain after changing the scikit-learn version, because saved models are not guaranteed to load across versions. Without a trained model the app still runs, using rule-based checks only.
 
 ## Run the app
 

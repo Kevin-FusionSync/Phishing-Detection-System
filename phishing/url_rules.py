@@ -84,6 +84,8 @@ def extract_urls(text):
 
 def registrable_domain(host):
     host = (host or "").lower().strip(".")
+    if is_ip(host):
+        return host
     parts = host.split(".")
     if len(parts) >= 3 and ".".join(parts[-2:]) in MULTI_PART_SUFFIXES:
         return ".".join(parts[-3:])
@@ -122,8 +124,11 @@ def brand_impersonation(host):
 def analyze_url(raw):
     url = raw.strip()
     has_scheme = bool(re.match(r"^[a-z][a-z0-9+.\-]*://", url, re.I))
-    parsed = urlparse(url if has_scheme else "http://" + url)
-    host = (parsed.hostname or "").lower()
+    try:
+        parsed = urlparse(url if has_scheme else "http://" + url)
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        parsed, host = None, ""
     report = UrlReport(url=url, host=host, domain=registrable_domain(host) if host else "")
     add = report.findings.append
 
