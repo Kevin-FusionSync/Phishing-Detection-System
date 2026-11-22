@@ -5,3 +5,4 @@ joblib==1.6.0
 matplotlib==3.11.2
 streamlit==1.66.0
 watchdog==6.0.0
+pypdf==7.1.0

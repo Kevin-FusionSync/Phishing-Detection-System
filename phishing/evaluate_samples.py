@@ -25,13 +25,16 @@ def main():
     if not detector.has_model:
         print("Warning: no trained model found, results use rule-based checks only.")
 
+    base = Path(args.samples).parent
     rows = []
     for case in cases:
+        attachments = [(Path(p).name, (base / p).read_bytes()) for p in case.get("attachments", [])]
         result = detector.analyze(
             text=case.get("body", ""),
             url=case.get("url", ""),
             sender=case.get("sender", ""),
             subject=case.get("subject", ""),
+            attachments=attachments,
         )
         predicted = "phishing" if result.risk_score >= args.threshold else "legitimate"
         rows.append({
@@ -42,6 +45,7 @@ def main():
             "risk_score": round(result.risk_score, 3),
             "ml_probability": None if result.ml_probability is None else round(result.ml_probability, 3),
             "rule_score": round(result.rule_score, 3),
+            "attachments": "; ".join(a.name for a in result.attachments),
             "indicators": "; ".join(f.name for f in result.indicators),
         })
 

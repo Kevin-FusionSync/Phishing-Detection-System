@@ -1,5 +1,7 @@
 import unittest
 
+from phishing import attachments as attachments_module
+from phishing.attachments import MAX_BYTES, analyze_attachment
 from phishing.common import noisy_or
 from phishing.indicators import extract_indicators, parse_headers
 from phishing.preprocess import clean_text, to_label
@@ -149,6 +151,96 @@ class UrlModelTests(unittest.TestCase):
         self.assertIsNotNone(result.ml_probability)
         email = detector.analyze(text="See you at lunch", url="")
         self.assertIsNone(email.ml_probability)
+
+
+class AttachmentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from phishing.sample_attachments import build_samples
+
+        cls.files = build_samples()
+        cls.detector = PhishingDetector(model_path="does-not-exist.joblib", url_model_path="does-not-exist.joblib")
+
+    def scan(self, name):
+        return names(analyze_attachment(name, self.files[name]).findings)
+
+    def test_pdf_text_and_links_are_read(self):
+        report = analyze_attachment("invoice_overdue.pdf", self.files["invoice_overdue.pdf"])
+        self.assertIn("verify your account", report.text.lower())
+        self.assertIn("http://paypa1-secure-login.xyz/verify/account", report.links)
+        self.assertEqual(report.pages, 1)
+
+    def test_pdf_javascript_and_its_link(self):
+        found = self.scan("shipment_notice.pdf")
+        self.assertIn("PDF contains JavaScript", found)
+        self.assertIn("Brand name on unofficial domain", found)
+
+    def test_pdf_structure_checks(self):
+        self.assertIn("PDF hides a dangerous file", self.scan("tax_refund.pdf"))
+        self.assertIn("Password-protected PDF", self.scan("statement_locked.pdf"))
+        self.assertIn("Little text but contains links", self.scan("scanned_document.pdf"))
+        self.assertIn("Misleading file name", self.scan("invoice.exe.pdf"))
+        self.assertIn("File content does not match its type", self.scan("report.pdf"))
+
+    def test_txt_and_binary_txt(self):
+        report = analyze_attachment("prize_notice.txt", self.files["prize_notice.txt"])
+        self.assertIn("lottery", report.text)
+        self.assertIn("File content does not match its type", names(analyze_attachment("notes.txt", b"MZ\x00\x01").findings))
+
+    def test_unsupported_large_and_empty_files(self):
+        self.assertTrue(analyze_attachment("setup.exe", b"MZ").error)
+        self.assertTrue(analyze_attachment("big.txt", b"a" * (MAX_BYTES + 1)).error)
+        self.assertTrue(analyze_attachment("empty.pdf", b"").error)
+
+    def test_damaged_pdf_does_not_crash(self):
+        for data in (b"%PDF-1.7\n1 0 obj << /Type /Catalog", self.files["receipt.pdf"][:300], b"%PDF-1.4"):
+            self.assertEqual(names(analyze_attachment("broken.pdf", data).findings), {"Damaged or unreadable PDF"})
+
+    def test_unusual_pdf_structures(self):
+        from pypdf.generic import ArrayObject, ByteStringObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject, TextStringObject
+        from phishing.sample_attachments import text_pdf, to_bytes
+
+        w = text_pdf(["Click to verify"])
+        action = DictionaryObject({NameObject("/S"): w._add_object(NameObject("/URI")),
+                                   NameObject("/URI"): ByteStringObject(b"http://paypa1-login.xyz/a")})
+        link = DictionaryObject({NameObject("/Type"): NameObject("/Annot"), NameObject("/Subtype"): NameObject("/Link"),
+                                 NameObject("/Rect"): ArrayObject([NumberObject(0)] * 4), NameObject("/A"): action})
+        w.pages[0][NameObject("/Annots")] = ArrayObject([w._add_object(link)])
+        report = analyze_attachment("a.pdf", to_bytes(w))
+        self.assertIn("http://paypa1-login.xyz/a", report.links)
+        self.assertEqual(attachments_module._as_text(ByteStringObject(b"http://x.com/a")), "http://x.com/a")
+
+        w = text_pdf(["Doc"])
+        spec = DictionaryObject({NameObject("/F"): TextStringObject("payload.js"),
+                                 NameObject("/EF"): DictionaryObject({NameObject("/F"): w._add_object(DecodedStreamObject())})})
+        w.root_object[NameObject("/Names")] = DictionaryObject({NameObject("/EmbeddedFiles"): DictionaryObject(
+            {NameObject("/Names"): ArrayObject([TextStringObject("payload.js"), w._add_object(spec)])})})
+        self.assertIn("PDF hides a dangerous file", names(analyze_attachment("d.pdf", to_bytes(w)).findings))
+
+    def test_text_encodings_and_word_count(self):
+        utf16 = b"\xff\xfe" + "Meeting at 3 pm tomorrow in the lab.".encode("utf-16-le")
+        report = analyze_attachment("notes.txt", utf16)
+        self.assertEqual(report.findings, [])
+        self.assertIn("Meeting", report.text)
+        self.assertIn("Line", analyze_attachment("m.txt", b"\xef\xbb\xbfLine one\r\n").text)
+        self.assertEqual(analyze_attachment("n.txt", b"0.0 0.5 1.0 1.5 2.0 2.5 3.0").words, 0)
+
+    def test_harmless_attachment_does_not_hide_a_dangerous_one(self):
+        detector = PhishingDetector(url_model_path="does-not-exist.joblib")
+        if not detector.has_model:
+            self.skipTest("trained email model not available")
+        alone = detector.analyze(attachments=[("prize_notice.txt", self.files["prize_notice.txt"])])
+        mixed = detector.analyze(attachments=[("prize_notice.txt", self.files["prize_notice.txt"]),
+                                              ("meeting_notes.txt", self.files["meeting_notes.txt"])])
+        self.assertAlmostEqual(alone.ml_probability, mixed.ml_probability)
+
+    def test_clean_attachment_and_attachment_only_analysis(self):
+        clean = self.detector.analyze(attachments=[("meeting_notes.txt", self.files["meeting_notes.txt"])])
+        self.assertEqual(clean.risk_level, "Low")
+        bad = self.detector.analyze(attachments=[("prize_notice.txt", self.files["prize_notice.txt"])])
+        self.assertEqual(bad.risk_level, "High")
+        self.assertEqual(len(bad.attachments), 1)
+        self.assertTrue(any("prize_notice.txt" in f.detail for f in bad.indicators))
 
 
 if __name__ == "__main__":

@@ -126,5 +126,71 @@
     "subject": "Re: Quarterly report draft",
     "body": "Thanks for sending the draft. I added a few comments in section 2 about the budget numbers. Overall it looks good, we can finalise it after the review call on Thursday.",
     "url": ""
+  },
+  {
+    "id": "P09",
+    "expected": "phishing",
+    "sender": "Accounts Team <billing@quick-invoices.top>",
+    "subject": "Overdue invoice",
+    "body": "Hello, please see the attached invoice and settle it today.",
+    "url": "",
+    "attachments": [
+      "attachments/invoice_overdue.pdf"
+    ]
+  },
+  {
+    "id": "P10",
+    "expected": "phishing",
+    "sender": "DHL Express <noreply@dhl-delivery-info.com>",
+    "subject": "Delivery failed",
+    "body": "We could not deliver your parcel. Open the attached notice for details.",
+    "url": "",
+    "attachments": [
+      "attachments/shipment_notice.pdf"
+    ]
+  },
+  {
+    "id": "P11",
+    "expected": "phishing",
+    "sender": "Lottery Board <claims@intl-lottery.top>",
+    "subject": "You are a winner",
+    "body": "",
+    "url": "",
+    "attachments": [
+      "attachments/prize_notice.txt"
+    ]
+  },
+  {
+    "id": "P12",
+    "expected": "phishing",
+    "sender": "Scanner <scanner@office-docs-share.click>",
+    "subject": "Scanned document",
+    "body": "A document was scanned and sent to you.",
+    "url": "",
+    "attachments": [
+      "attachments/scanned_document.pdf"
+    ]
+  },
+  {
+    "id": "L09",
+    "expected": "legitimate",
+    "sender": "Sara Khan <sara.khan@university.edu.pk>",
+    "subject": "Meeting notes",
+    "body": "Hi all, notes from today's meeting are attached. Let me know if I missed anything.",
+    "url": "",
+    "attachments": [
+      "attachments/meeting_notes.txt"
+    ]
+  },
+  {
+    "id": "L10",
+    "expected": "legitimate",
+    "sender": "Amazon <auto-confirm@amazon.com>",
+    "subject": "Your order has been dispatched",
+    "body": "Thanks for your order. Your receipt is attached.",
+    "url": "",
+    "attachments": [
+      "attachments/receipt.pdf"
+    ]
   }
 ]

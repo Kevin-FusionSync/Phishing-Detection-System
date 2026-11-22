@@ -1,10 +1,11 @@
 # AI-Based Phishing Detection and Cybersecurity Awareness System
 
-A web-based prototype that analyses a submitted email or URL, estimates its phishing risk, explains the result and provides awareness material.
+A web-based prototype that analyses a submitted email (with PDF or TXT attachments) or URL, estimates its phishing risk, explains the result and provides awareness material.
 
 ## Features
 
-- Streamlit web interface for submitting email text (with optional sender/subject) or a single URL
+- Streamlit web interface for submitting email text (with optional sender/subject), PDF and TXT attachments, or a single URL
+- Attachment scanning: reads the text and links inside PDF and TXT files and checks PDFs for JavaScript, launch actions, embedded files, password protection, forms that send data, and files whose content does not match their name
 - Phishing indicator extraction: suspicious URLs, urgency, sender/domain mismatch, Reply-To mismatch, brand impersonation, look-alike domains, link-text mismatch, risky attachments, requests for sensitive information
 - TF-IDF + Logistic Regression text classifier trained on a labelled public dataset
 - Domain-name URL classifier (character n-grams) with a list of known legitimate domains, used when a single URL is checked
@@ -26,11 +27,14 @@ phishing/
   awareness.py              tips, actions and quiz content
   storage.py                SQLite history
   train.py                  email model training and evaluation
+  attachments.py            PDF and TXT attachment scanning
+  sample_attachments.py     creates safe sample attachments for tests and demos
   url_model.py              URL dataset loading and the URL model
   train_url.py              URL model training and evaluation
   cross_source.py           leave-one-source-out evaluation of the email model
   evaluate_samples.py       evaluation on simulated emails
 samples/simulated_emails.json
+samples/attachments/        sample PDF and TXT attachments
 tests/test_rules.py
 data/                       place the dataset CSV here
 models/                     trained model is saved here
@@ -89,6 +93,16 @@ python -m unittest discover -s tests -v
 Use `--sample 20000` with the train command for a faster first run. The full dataset takes about 1 to 2 minutes. The URL model trains in about 30 seconds and the cross-source evaluation takes about 2 minutes.
 
 Training creates `models/phishing_model.joblib` and `models/url_model.joblib`. Retrain after changing the scikit-learn version, because saved models are not guaranteed to load across versions. Without a trained model the app still runs, using rule-based checks only.
+
+## Attachments
+
+Only `.pdf` and `.txt` files are scanned, up to 10 MB each. Files are read in memory and never opened or run. The email body and each attachment are scored separately by the text classifier and the highest result is used, so a harmless file cannot hide a dangerous one. Attachments with fewer than 20 words are checked with rules only, because the classifier is not reliable on a few words.
+
+The sample attachments in `samples/attachments/` are used by the tests and the simulated evaluation. To recreate them:
+
+```
+python -m phishing.sample_attachments
+```
 
 ## Run the app
 

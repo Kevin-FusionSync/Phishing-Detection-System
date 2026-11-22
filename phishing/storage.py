@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS analyses (
     rule_score REAL,
     risk_score REAL,
     risk_level TEXT,
-    indicators TEXT
+    indicators TEXT,
+    attachments TEXT
 )
 """
 
@@ -30,11 +31,15 @@ def _connect(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
     conn.execute(SCHEMA)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(analyses)")}
+    if "attachments" not in columns:
+        conn.execute("ALTER TABLE analyses ADD COLUMN attachments TEXT")
     return conn
 
 
 def save_result(result, input_type, sender="", subject="", url="", text="", path=DB_PATH):
     preview = " ".join((text or "").split())[:200]
+    files = [a.name for a in getattr(result, "attachments", [])]
     row = (
         datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         input_type,
@@ -47,14 +52,15 @@ def save_result(result, input_type, sender="", subject="", url="", text="", path
         result.risk_score,
         result.risk_level,
         json.dumps([f.name for f in result.indicators]),
+        json.dumps(files),
     )
     conn = _connect(path)
     try:
         with conn:
             conn.execute(
                 "INSERT INTO analyses (created_at, input_type, sender, subject, url, preview, "
-                "ml_probability, rule_score, risk_score, risk_level, indicators) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "ml_probability, rule_score, risk_score, risk_level, indicators, attachments) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 row,
             )
     finally:
@@ -69,6 +75,7 @@ def load_history(path=DB_PATH):
         conn.close()
     if not df.empty:
         df["indicators"] = df["indicators"].map(lambda s: ", ".join(json.loads(s or "[]")))
+        df["attachments"] = df["attachments"].map(lambda s: ", ".join(json.loads(s or "[]")))
     return df
 
 

@@ -61,6 +61,25 @@ def show_result(result):
             hide_index=True,
         )
 
+    if result.attachments:
+        st.subheader("Attachments")
+        st.dataframe(
+            pd.DataFrame([
+                {"File": a.name, "Type": a.kind.upper(), "Size": f"{a.size / 1024:.1f} KB",
+                 "Pages": str(a.pages) if a.pages else "", "Risk": "Not scanned" if a.error else a.risk_level,
+                 "Score": "" if a.error else f"{a.risk_score:.0%}",
+                 "ML": "n/a" if a.ml_probability is None else f"{a.ml_probability:.0%}",
+                 "Issues": a.error or ", ".join(f.name for f in a.findings) or "None"}
+                for a in result.attachments
+            ]),
+            width="stretch",
+            hide_index=True,
+        )
+        for a in result.attachments:
+            if a.text.strip():
+                with st.expander(f"Text found in {a.name}"):
+                    st.text(a.text[:3000] + ("\n..." if len(a.text) > 3000 else ""))
+
     if result.top_terms:
         with st.expander("Words that influenced the classifier"):
             st.bar_chart(pd.DataFrame(result.top_terms, columns=["term", "weight"]).set_index("term"))
@@ -79,7 +98,7 @@ def show_result(result):
 
 def analyze_page():
     st.title("🛡️ Phishing Risk Analyzer")
-    st.caption("Paste a suspicious email or link to estimate its phishing risk.")
+    st.caption("Paste a suspicious email, add its PDF or TXT attachments, or check a link to estimate its phishing risk.")
 
     detector = get_detector()
     if not detector.has_model:
@@ -96,19 +115,23 @@ def analyze_page():
             sender = st.text_input("Sender (optional)", placeholder="PayPal Support <support@paypa1-secure.com>")
             subject = st.text_input("Subject (optional)")
             body = st.text_area("Email body", height=250, placeholder="Paste the full email text here. Raw headers and HTML are fine.")
+            files = st.file_uploader("Attachments (optional, PDF or TXT, up to 10 MB each)", type=["pdf", "txt"],
+                                     accept_multiple_files=True)
             url = ""
         else:
-            sender, subject, body = "", "", ""
+            sender, subject, body, files = "", "", "", []
             url = st.text_input("URL", placeholder="http://example.com/login")
         submitted = st.form_submit_button("Analyze", type="primary")
 
     if not submitted:
         return
-    if not (body.strip() or url.strip() or subject.strip()):
-        st.error("Please enter an email or a URL to analyze.")
+    files = files or []
+    if not (body.strip() or url.strip() or subject.strip() or files):
+        st.error("Please enter an email, add an attachment or enter a URL to analyze.")
         return
 
-    result = detector.analyze(text=body, url=url, sender=sender, subject=subject)
+    attachments = [(f.name, f.getvalue()) for f in files]
+    result = detector.analyze(text=body, url=url, sender=sender, subject=subject, attachments=attachments)
     save_result(result, mode, sender=sender, subject=subject, url=url, text=body)
     show_result(result)
 

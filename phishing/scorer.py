@@ -5,8 +5,9 @@ from typing import Optional
 import joblib
 import numpy as np
 
+from .attachments import MIN_WORDS, analyze_attachment
 from .awareness import recommended_actions, tips_for
-from .common import noisy_or
+from .common import Finding, noisy_or
 from .indicators import extract_indicators
 from .preprocess import clean_text
 from .url_model import first_url
@@ -21,13 +22,17 @@ LOW_CUTOFF = 0.35
 HIGH_CUTOFF = 0.65
 
 
-def rule_findings(body, sender="", url=""):
-    findings, url_reports = extract_indicators(body, sender=sender, url=url)
+def strongest_findings(findings):
     strongest = {}
     for f in findings:
         if f.name not in strongest or f.weight > strongest[f.name].weight:
             strongest[f.name] = f
-    unique = sorted(strongest.values(), key=lambda f: f.weight, reverse=True)
+    return sorted(strongest.values(), key=lambda f: f.weight, reverse=True)
+
+
+def rule_findings(body, sender="", url=""):
+    findings, url_reports = extract_indicators(body, sender=sender, url=url)
+    unique = strongest_findings(findings)
     return unique, url_reports, noisy_or(f.weight for f in unique)
 
 
@@ -51,6 +56,7 @@ class AnalysisResult:
     explanation: list
     actions: list
     tips: list = field(default_factory=list)
+    attachments: list = field(default_factory=list)
 
     def to_dict(self):
         return {
@@ -64,6 +70,7 @@ class AnalysisResult:
             "explanation": self.explanation,
             "actions": self.actions,
             "tips": self.tips,
+            "attachments": [a.to_dict() for a in self.attachments],
         }
 
 
@@ -112,15 +119,44 @@ class PhishingDetector:
             if contributions[i] > 0
         ]
 
-    def analyze(self, text="", url="", sender="", subject=""):
+    def assess_attachment(self, name, data):
+        report = analyze_attachment(name, data)
+        if report.text.strip():
+            text_findings, _, _ = rule_findings(report.text)
+            report.findings += [Finding(f.name, f.category, f.weight, f"In {report.name}: {f.detail}")
+                                for f in text_findings]
+        report.findings = strongest_findings(report.findings)
+        if report.words >= MIN_WORDS:
+            report.ml_probability, report.top_terms = self.predict_proba(report.text)
+        if report.ml_probability is None:
+            report.risk_score = report.score
+        else:
+            report.risk_score = noisy_or([ML_WEIGHT * report.ml_probability, report.score])
+        report.risk_level = risk_level(report.risk_score)
+        return report
+
+    def analyze(self, text="", url="", sender="", subject="", attachments=()):
         body = "\n".join(part for part in (subject, text) if part and part.strip())
         url = first_url(url) if url else ""
-        unique, url_reports, rule_score = rule_findings(body, sender=sender, url=url)
-
-        url_only = not body and bool(url)
-        url_status = None
+        unique, url_reports, _ = rule_findings(body, sender=sender, url=url)
+        reports = [self.assess_attachment(name, data) for name, data in attachments]
+        unique = strongest_findings(unique + [f for r in reports for f in r.findings])
+        rule_score = noisy_or(f.weight for f in unique)
+        candidates = []
         if body:
-            ml_prob, terms = self.predict_proba(body)
+            prob, body_terms = self.predict_proba(body)
+            if prob is not None:
+                candidates.append((prob, body_terms, ""))
+        candidates += [(r.ml_probability, r.top_terms, r.name) for r in reports if r.ml_probability is not None]
+        content = bool(body) or any(r.text.strip() for r in reports)
+
+        url_only = not content and not reports and bool(url)
+        url_status = None
+        ml_source = ""
+        if candidates:
+            ml_prob, terms, ml_source = max(candidates, key=lambda c: c[0])
+        elif content:
+            ml_prob, terms = None, []
         elif url_only and self.url_model is not None:
             ml_prob, url_status = self.url_model.score(url)
             terms = []
@@ -142,12 +178,13 @@ class PhishingDetector:
             indicators=unique,
             urls=url_reports,
             top_terms=terms,
-            explanation=self._explain(level, score, ml_prob, unique, terms, bool(body), url_status),
+            explanation=self._explain(level, score, ml_prob, unique, terms, content, url_status, reports, ml_source),
             actions=recommended_actions(level),
             tips=tips_for(unique),
+            attachments=reports,
         )
 
-    def _explain(self, level, score, ml_prob, findings, terms, has_text, url_status=None):
+    def _explain(self, level, score, ml_prob, findings, terms, has_text, url_status=None, reports=(), ml_source=""):
         lines = [f"Overall risk is {level} ({score:.0%})."]
         if url_status == "known":
             lines.append("The domain is on the list of known legitimate sites, so the URL model treats it as safe. "
@@ -157,12 +194,25 @@ class PhishingDetector:
                          "site builder, so the domain says nothing about this page. Only the rule checks were used.")
         elif url_status == "model":
             lines.append(f"The URL model estimates a {ml_prob:.0%} probability that this domain is used for phishing.")
+        elif ml_prob is not None and ml_source:
+            lines.append(f"The text classifier's highest phishing probability is {ml_prob:.0%}, for {ml_source}. "
+                         f"The email body and each attachment with at least {MIN_WORDS} words are checked separately.")
         elif ml_prob is not None:
             lines.append(f"The text classifier estimates a {ml_prob:.0%} probability that this content is phishing.")
         elif has_text and self.model is None:
             lines.append("The text classifier is not trained yet, so only rule-based checks were used.")
+        elif reports:
+            lines.append("No readable text was found, so only rule-based checks were used.")
         else:
             lines.append("Only a link was submitted, so the result is based on URL rules.")
+        scanned = [r for r in reports if not r.error]
+        if scanned:
+            worst = max(scanned, key=lambda r: r.risk_score)
+            lines.append(f"{len(scanned)} attachment(s) scanned. The riskiest is {worst.name} "
+                         f"({worst.risk_level}, {worst.risk_score:.0%}).")
+        for r in reports:
+            if r.error:
+                lines.append(f"{r.name} was not scanned: {r.error}")
         if findings:
             names = ", ".join(f.name.lower() for f in findings[:3])
             lines.append(f"{len(findings)} warning sign(s) were found. The strongest: {names}.")

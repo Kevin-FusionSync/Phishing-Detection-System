@@ -24,6 +24,8 @@ CATEGORY_TIPS = {
     "Language": "Pressure and urgency are classic manipulation tactics. Real organisations rarely threaten to close your account within hours.",
     "Sender": "The display name can say anything. Always look at the actual email address and the domain after the @ sign.",
     "Content": "Legitimate companies will not ask for passwords, PINs, card numbers or one-time codes by email.",
+    "Attachment": "Be careful with attachments you did not expect. Never enter passwords into a document, and do not "
+                  "allow a PDF to run scripts or open other programs.",
 }
 
 GENERAL_TIPS = [

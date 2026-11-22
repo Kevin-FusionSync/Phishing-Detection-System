@@ -1,0 +1,7 @@
+Project meeting notes, 12 November
+
+Attendees: Sara, Bilal, Ahmed, Hina
+1. The data cleaning script is finished and checked into the repository.
+2. Bilal will prepare the slides for the progress presentation next Tuesday.
+3. Hina is reviewing the evaluation chapter and will send comments by Friday.
+Next meeting: Thursday at 3 pm in the lab.
