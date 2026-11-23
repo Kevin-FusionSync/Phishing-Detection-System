@@ -243,5 +243,15 @@ class AttachmentTests(unittest.TestCase):
         self.assertTrue(any("prize_notice.txt" in f.detail for f in bad.indicators))
 
 
+class AwarenessTests(unittest.TestCase):
+    def test_quiz_answers_are_valid_and_not_in_one_position(self):
+        from phishing.awareness import QUIZ
+
+        for q in QUIZ:
+            self.assertIn(q["answer"], q["options"])
+            self.assertEqual(len(set(q["options"])), len(q["options"]))
+        self.assertGreater(len({q["options"].index(q["answer"]) for q in QUIZ}), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

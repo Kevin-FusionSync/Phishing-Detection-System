@@ -42,19 +42,19 @@ GENERAL_TIPS = [
 QUIZ = [
     {
         "question": "An email from 'PayPal Support <support@paypa1-secure.com>' asks you to confirm your account. What is the biggest red flag?",
-        "options": ["The greeting", "The sender domain", "The email length", "It mentions PayPal"],
+        "options": ["The greeting", "The email length", "It mentions PayPal", "The sender domain"],
         "answer": "The sender domain",
         "explanation": "'paypa1-secure.com' replaces the letter l with the number 1 and is not an official PayPal domain.",
     },
     {
         "question": "A link shows 'https://www.mybank.com' but hovering reveals 'http://193.42.11.8/login'. What should you do?",
-        "options": ["Click it, the text says mybank.com", "Do not click and report the email", "Reply asking if it is real", "Forward it to friends"],
+        "options": ["Do not click and report the email", "Click it, the text says mybank.com", "Reply asking if it is real", "Forward it to friends"],
         "answer": "Do not click and report the email",
         "explanation": "The visible text and the real destination differ, and the destination is a raw IP address.",
     },
     {
         "question": "Your 'IT department' emails from a Gmail address asking for your password to fix your mailbox. Is this normal?",
-        "options": ["Yes, IT needs passwords", "No, IT never needs your password by email", "Only if it is urgent", "Only on weekdays"],
+        "options": ["Yes, IT needs passwords", "Only if it is urgent", "No, IT never needs your password by email", "Only on weekdays"],
         "answer": "No, IT never needs your password by email",
         "explanation": "Legitimate IT staff never ask for your password, and they do not use free email services.",
     },
@@ -66,7 +66,7 @@ QUIZ = [
     },
     {
         "question": "You entered your password on a page you now think was fake. What is the first thing to do?",
-        "options": ["Wait and see", "Change your password and enable MFA", "Delete the email only", "Clear your browser history"],
+        "options": ["Wait and see", "Delete the email only", "Clear your browser history", "Change your password and enable MFA"],
         "answer": "Change your password and enable MFA",
         "explanation": "Changing the password quickly and turning on MFA limits what an attacker can do with stolen credentials.",
     },
